@@ -12,6 +12,9 @@ def calculate_metrics(results: list[dict]) -> dict:
     if total == 0:
         raise ValueError("没有可以评估的样本。")
 
+    # JSON 语法正确的数量
+    json_valid_count = 0
+
     # JSON 格式合法的样本数量
     valid_count = 0
 
@@ -53,19 +56,25 @@ def calculate_metrics(results: list[dict]) -> dict:
             },
         ]
 
+        # 先检查 JSON 语法
         try:
-            validate_messages(predicted_messages)
-
-            # 格式校验成功后，把 JSON 字符串解析成字典
             predicted_answer = json.loads(prediction)
 
         except (ValueError, TypeError):
             invalid_count += 1
-
             # 当前样本格式错误，跳过评分误差计算
             continue
 
-        # 格式合法，计数加 1
+        json_valid_count += 1
+
+        # 再检查字段和类型
+        try:
+            validate_messages(predicted_messages)
+        except (ValueError, TypeError):
+            invalid_count += 1
+            continue
+
+        # 完整结构合法
         valid_count += 1
 
         # 分别获取模型评分和参考评分
@@ -87,8 +96,11 @@ def calculate_metrics(results: list[dict]) -> dict:
     # 可以计算评分误差的样本数量
     scored_count = len(score_errors)
 
-    # JSON 格式合格率
-    json_valid_rate = valid_count / total
+    # JSON 语法合格率
+    json_valid_rate = json_valid_count / total
+
+    # 审稿结构合格率
+    schema_valid_rate = valid_count / total
 
     # MAE 表示平均绝对误差
     mae = (
@@ -116,10 +128,8 @@ def calculate_metrics(results: list[dict]) -> dict:
 
     # 返回所有指标，方便后续保存到 JSON 文件
     return {
-        "total": total,
-        "valid_count": valid_count,#json格式合法数量
-        "invalid_count": invalid_count,#json格式不合法数量
         "json_valid_rate": round(json_valid_rate, 4),#JSON 格式合格率
+        "schema_valid_rate": round(schema_valid_rate, 4),
         "scored_count": scored_count,#评分有误差的样本数
         "score_coverage": round(score_coverage, 4),#误差样本比例
         "mae": round(mae, 4) if mae is not None else None,#平均绝对误差
@@ -137,32 +147,60 @@ def calculate_metrics(results: list[dict]) -> dict:
 
 if __name__ == "__main__":
 
-    # 模拟模型生成的合法答案
-    prediction = json.dumps(
-        {
-            "score": 3,
-            "score_reason": "实验设计基本合理。",
-            "strengths": ["提供了实验对比。"],
-            "issues": ["缺少统计分析。"],
-            "suggestions": ["补充统计分析。"],
-            "insufficient_information": [],
-        },
+    # 模拟合法的审稿 JSON
+    answer = {
+        "score": 3,
+        "score_reason": "实验设计基本合理。",
+        "strengths": ["提供了实验对比。"],
+        "issues": ["缺少统计分析。"],
+        "suggestions": ["补充统计分析。"],
+        "insufficient_information": [],
+    }
+
+    # 正常输出
+    prediction = json.dumps(answer, ensure_ascii=False)
+
+    # JSON 语法合法，但字段类型错误
+    wrong_schema = json.dumps(
+        {**answer, "insufficient_information": None},
         ensure_ascii=False,
     )
 
+    # 模拟 5 条评估结果
     results = [
         {
-            "prompt_messages": [
-                {"role": "system", "content": "你是一名论文审稿人。"},
-                {"role": "user", "content": "请审阅实验设计。"},
-            ],
             "prediction": prediction,
-            "reference": {"score": 4},
-            "elapsed_seconds": 10.5,
-        }
+            "reference": {"score": 4},  # 误差为 1
+            "elapsed_seconds": 10.0,
+        },
+        {
+            "prediction": prediction,
+            "reference": {"score": 3},  # 误差为 0
+            "elapsed_seconds": 12.0,
+        },
+        {
+            "prediction": wrong_schema,  # 字段类型错误
+            "reference": {"score": 2},
+            "elapsed_seconds": 8.0,
+        },
+        {
+            "prediction": '{"score": 3,}',  # JSON 语法错误
+            "reference": {"score": 2},
+            "elapsed_seconds": 5.0,
+        },
+        {
+            "prediction": None,  # 模拟生成失败
+            "reference": {"score": 2},
+            "elapsed_seconds": 2.0,
+        },
     ]
+    # 为每条测试样本补充 system 和 user 消息
+    for result in results:
+        result["prompt_messages"] = [
+            {"role": "system", "content": "你是一名论文审稿人。"},
+            {"role": "user", "content": "请审阅实验设计。"},
+        ]
 
     metrics = calculate_metrics(results)
 
     print(json.dumps(metrics, ensure_ascii=False, indent=2))
-
