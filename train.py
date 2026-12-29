@@ -49,7 +49,7 @@ def main():
         learning_rate=config.learning_rate,
         # 按当前设置估算约 250 次参数更新，取约 5% 做预热。
         # 如果改了训练轮数、批大小或累积步数，可以重新计算。
-        warmup_steps=13,
+        warmup_steps=6,
 
         # 限制整条训练样本的长度，只对 assistant 答案计算损失。
         max_length=config.max_length,

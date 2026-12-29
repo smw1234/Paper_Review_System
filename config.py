@@ -31,7 +31,7 @@ class ProjectConfig(object):
         # 单设备、每批 1 条时，通常累计 8 条样本再更新一次参数。
         self.gradient_accumulation_steps = 8
         # 训练轮数和 LoRA 参数的学习率。
-        self.num_train_epochs = 2
+        self.num_train_epochs = 1
         self.learning_rate = 1e-4
         # 按总优化步数的 5% 做学习率预热。
         self.warmup_ratio = 0.05
@@ -53,3 +53,8 @@ class ProjectConfig(object):
         # 预测时关闭思考模式，最多生成 512 个新 token。
         self.enable_thinking = False
         self.max_new_tokens = 512
+        # 训练完成后保存的 LoRA 权重目录
+        self.adapter_path = (
+            r"C:\Users\Lenovo\PycharmProjects\Paper_Review_System"
+            r"\checkpoints\qwen3_review_lora\best_adapter"
+        )
