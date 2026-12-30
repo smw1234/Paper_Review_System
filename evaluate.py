@@ -82,9 +82,40 @@ def load_model_and_tokenizer(config,use_lora=False):
 def generate_review(model, tokenizer, prompt_messages, config):
     """根据 system 和 user 消息生成审稿回答。"""
 
+    # 原始模型和 LoRA 模型共用的格式要求
+    format_instruction = """
+    输出格式要求：
+    1. 只输出一个合法的 JSON 对象，不输出 Markdown 或额外解释。
+    2. 必须包含 score、score_reason、strengths、issues、
+       suggestions、insufficient_information 六个字段。
+    3. score 必须为 1～5 的整数，无法评分时为 null。
+    4. score_reason 必须为非空字符串。
+    5. strengths、issues、suggestions、insufficient_information
+       必须为字符串数组。
+    6. 数组没有内容时输出 []，禁止输出 null。
+        评分规则：
+    - 1分：核心实验设计存在重大缺陷，主要结论缺乏支持。
+    - 2分：存在明显问题，但仍有部分有效实验依据。
+    - 3分：实验基本合理，存在需要解决的重要问题。
+    - 4分：实验总体充分，仅有少量局限。
+    - 5分：在提供的材料范围内，实验充分且结论有充分支持。
+    
+    无法评分规则：
+    - 只要已有足够证据评价实验设计或结果，就给出数值评分。
+    - 部分信息缺失时，写入 insufficient_information。
+    - 只有背景、计划或无法形成实质判断的零散材料时，
+      才使用 null。
+    """
+
+    # 复制消息，避免修改数据集中的原始提示词
+    messages = [msg.copy() for msg in prompt_messages]
+
+    # 将公共格式要求添加到 system 消息
+    messages[0]["content"] += "\n" + format_instruction
+
     # 套用 Qwen3 的聊天模板，并在末尾加上 assistant 的开场标记。
     prompt_text = tokenizer.apply_chat_template(
-        prompt_messages,
+        messages,
         tokenize=False,
         add_generation_prompt=True,
         enable_thinking=config.enable_thinking,
