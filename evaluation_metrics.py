@@ -145,6 +145,31 @@ def calculate_metrics(results: list[dict]) -> dict:
         ),#平均耗时
     }
 
+def common_score_metrics(models: dict[str, dict]) -> dict:
+    """按编号比较共同具有合法数值评分的样本，独立于其余字段格式。"""
+    if not models:
+        return {"count": 0, "models": {}}
+    ids = set.intersection(*(set(rows) for rows in models.values()))
+    pairs = []
+    for i in sorted(ids):
+        try:
+            refs = [rows[i]["reference"]["score"] for rows in models.values()]
+            scores = [json.loads(rows[i]["prediction"])["score"] for rows in models.values()]
+            if len(set(refs)) != 1 or any(type(v) is not int or not 1 <= v <= 5 for v in refs + scores):
+                continue
+        except (ValueError, TypeError, KeyError):
+            continue
+        pairs.append((refs[0], scores))
+    out = {}
+    for j, name in enumerate(models):
+        errors = [abs(scores[j] - ref) for ref, scores in pairs]
+        out[name] = {
+            "mae": round(sum(errors) / len(errors), 4) if errors else None,
+            "score_accuracy": round(errors.count(0) / len(errors), 4) if errors else None,
+        }
+    return {"count": len(pairs), "models": out}
+
+
 if __name__ == "__main__":
 
     # 模拟合法的审稿 JSON

@@ -79,7 +79,7 @@ def load_model_and_tokenizer(config,use_lora=False):
 
     return model, tokenizer
 
-def generate_review(model, tokenizer, prompt_messages, config):
+def generate_review(model, tokenizer, prompt_messages, config, use_format_prompt=True):
     """根据 system 和 user 消息生成审稿回答。"""
 
     # 原始模型和 LoRA 模型共用的格式要求
@@ -111,7 +111,8 @@ def generate_review(model, tokenizer, prompt_messages, config):
     messages = [msg.copy() for msg in prompt_messages]
 
     # 将公共格式要求添加到 system 消息
-    messages[0]["content"] += "\n" + format_instruction
+    if use_format_prompt:
+        messages[0]["content"] += "\n" + format_instruction
 
     # 套用 Qwen3 的聊天模板，并在末尾加上 assistant 的开场标记。
     prompt_text = tokenizer.apply_chat_template(
