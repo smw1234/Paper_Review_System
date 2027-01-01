@@ -32,8 +32,10 @@ def load_saved_results(path):
             try:
                 row = json.loads(line)
                 index = row["sample_id"]
-                if type(index) is not int or index < 1 or index in saved:
-                    raise ValueError("编号无效或重复")
+                if type(index) is not int or index < 1:
+                    raise ValueError("编号无效")
+                if index in saved and saved[index].get("prediction"):
+                    raise ValueError("已成功的编号重复")
             except (ValueError, KeyError, TypeError) as exc:
                 raise ValueError(f"{path} 第 {line_no} 行有误，请先备份并检查") from exc
             saved[index] = row
@@ -41,7 +43,7 @@ def load_saved_results(path):
 
 
 def save_result(path, index, result):
-    """每条完成后立即追加保存。"""
+    """追加记录；读取时同一编号的失败记录由后续重试结果替代。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps({"sample_id": index, **result}, ensure_ascii=False) + "\n")
@@ -52,7 +54,9 @@ def pending_samples(samples, saved):
     for i, row in saved.items():
         if i > len(samples) or row.get("prompt_messages") != samples[i-1]["prompt_messages"] or row.get("reference") != samples[i-1]["reference"]:
             raise ValueError(f"已保存的第 {i} 条与当前数据不一致，请使用新目录")
-    return [(i, s) for i, s in enumerate(samples, 1) if i not in saved][:BATCH_SIZE]
+    # 只有实际取得非空输出的记录才跳过，失败记录下次重试。
+    return [(i, s) for i, s in enumerate(samples, 1)
+            if i not in saved or not saved[i].get("prediction")][:BATCH_SIZE]
 
 
 def evaluate_one_model(config, samples, use_lora, path):
@@ -66,15 +70,18 @@ def evaluate_one_model(config, samples, use_lora, path):
         for i, sample in pending:
             print(f"{path.name}：{i}/{len(samples)}", flush=True)
             start = time.perf_counter()
+            error = None
             try:
                 prediction = generate_review(model, tokenizer, sample["prompt_messages"], config)
             except Exception as exc:
-                print(f"生成失败：{exc}")
+                error = f"{type(exc).__name__}: {exc}"
+                print(f"生成失败：{error}")
                 prediction = None
             save_result(path, i, {
                 "prompt_messages": sample["prompt_messages"],
                 "reference": sample["reference"],
                 "prediction": prediction,
+                "error": error,
                 "elapsed_seconds": time.perf_counter() - start,
             })
     finally:
@@ -89,16 +96,19 @@ def evaluate_agent(samples, path):
     for i, sample in pending_samples(samples, load_saved_results(path)):
         print(f"DeepSeek：{i}/{len(samples)}", flush=True)
         start = time.perf_counter()
+        error = None
         try:
             review = evaluation_agent(sample["prompt_messages"][1]["content"])
             prediction = json.dumps(review, ensure_ascii=False)
         except Exception as exc:
-            print(f"Agent 失败：{exc}")
+            error = f"{type(exc).__name__}: {exc}"
+            print(f"Agent 第 {i} 条失败：{error}", flush=True)
             prediction = None
         save_result(path, i, {
             "prompt_messages": sample["prompt_messages"],
             "reference": sample["reference"],
             "prediction": prediction,
+            "error": error,
             "elapsed_seconds": time.perf_counter() - start,
         })
 
