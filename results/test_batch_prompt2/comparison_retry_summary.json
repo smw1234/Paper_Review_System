@@ -1,0 +1,67 @@
+{
+  "note": "首次结果与重试分开保存；此报告使用成功重试覆盖对应编号。LoRA 第76条重试仍为 JSON 语法错误。",
+  "retry_success_counts": {
+    "base": 0,
+    "lora": 0,
+    "agent": 1
+  },
+  "models": {
+    "base": {
+      "json_valid_rate": 1.0,
+      "schema_valid_rate": 0.0267,
+      "scored_count": 4,
+      "score_coverage": 0.0267,
+      "mae": 0.0,
+      "score_accuracy": 1.0,
+      "average_time_seconds": 81.81
+    },
+    "lora": {
+      "json_valid_rate": 0.9933,
+      "schema_valid_rate": 0.9933,
+      "scored_count": 115,
+      "score_coverage": 0.7667,
+      "mae": 0.3043,
+      "score_accuracy": 0.7478,
+      "average_time_seconds": 48.27
+    },
+    "agent": {
+      "json_valid_rate": 1.0,
+      "schema_valid_rate": 1.0,
+      "scored_count": 90,
+      "score_coverage": 0.6,
+      "mae": 0.9,
+      "score_accuracy": 0.3778,
+      "average_time_seconds": 4.87
+    }
+  },
+  "common_numeric_base_lora": {
+    "count": 115,
+    "models": {
+      "base": {
+        "mae": 1.0609,
+        "score_accuracy": 0.5913
+      },
+      "lora": {
+        "mae": 0.3043,
+        "score_accuracy": 0.7478
+      }
+    }
+  },
+  "common_numeric_all": {
+    "count": 87,
+    "models": {
+      "base": {
+        "mae": 1.2759,
+        "score_accuracy": 0.5172
+      },
+      "lora": {
+        "mae": 0.3218,
+        "score_accuracy": 0.7241
+      },
+      "agent": {
+        "mae": 0.8851,
+        "score_accuracy": 0.3908
+      }
+    }
+  }
+}
