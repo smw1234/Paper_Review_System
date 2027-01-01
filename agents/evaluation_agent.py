@@ -95,7 +95,7 @@ agent = create_agent(
 )
 
 
-def evaluation_agent(evaluation_text: str,
+def _deepseek_evaluation_agent(evaluation_text: str,
     visual_pages: list[dict] | None = None,
     omitted_visual_pages: int = 0,
 ) -> dict:
@@ -132,3 +132,42 @@ def evaluation_agent(evaluation_text: str,
     )
 
     return result["structured_response"].model_dump()
+# 按需加载并复用本地模型。
+_local_model = None
+_local_tokenizer = None
+_local_config = None
+
+
+def evaluation_agent(evaluation_text: str, visual_pages: list[dict] | None = None,
+                     omitted_visual_pages: int = 0) -> dict:
+    """文本使用 LoRA；图片或显式选择 DeepSeek 时沿用原审稿流程。用户名配置 EVALUATION_BACKEND。共用原接口。 """
+    global _local_model, _local_tokenizer, _local_config
+    backend = os.environ.get("EVALUATION_BACKEND", "lora").lower()
+    if backend not in ("lora", "deepseek"):
+        raise ValueError("EVALUATION_BACKEND 必须为 lora 或 deepseek")
+    if backend == "deepseek" or visual_pages or not evaluation_text.strip():
+        return _deepseek_evaluation_agent(evaluation_text, visual_pages, omitted_visual_pages)
+
+    import json
+    from config import ProjectConfig
+    from evaluate import load_model_and_tokenizer, generate_review
+
+    if _local_model is None:
+        _local_config = ProjectConfig()
+        _local_model, _local_tokenizer = load_model_and_tokenizer(_local_config, use_lora=True)
+
+    messages = [
+        {"role": "system", "content": (
+            "你是一名软件工程论文审稿人，仅审阅实验与评估。"
+            "依据给定材料审查实验设计、数据划分、基线公平性、指标、结果和结论是否匹配。"
+            "指出具体依据，区分已发现的问题与缺失信息，不编造事实。"
+            "评分标准：1=重大缺陷使主要结论缺乏支持；2=多个重要问题或明显不足；"
+            "3=基本合格但仍有重要问题；4=总体良好且仅有少量问题；"
+            "5=所给材料充分且未发现明显问题；整体材料不足时用 null。"
+            "仅输出一个 JSON 对象，字段为 score、score_reason、strengths、issues、"
+            "suggestions、insufficient_information。后四个字段均为字符串数组。"
+        )},
+        {"role": "user", "content": evaluation_text},
+    ]
+    prediction = generate_review(_local_model, _local_tokenizer, messages, _local_config, use_format_prompt=True)
+    return ReviewResult.model_validate(json.loads(prediction)).model_dump()

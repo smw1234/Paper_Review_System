@@ -54,9 +54,10 @@ def pending_samples(samples, saved):
     for i, row in saved.items():
         if i > len(samples) or row.get("prompt_messages") != samples[i-1]["prompt_messages"] or row.get("reference") != samples[i-1]["reference"]:
             raise ValueError(f"已保存的第 {i} 条与当前数据不一致，请使用新目录")
-    # 只有实际取得非空输出的记录才跳过，失败记录下次重试。
+    # 所有已保存编号均跳过，包括生成失败或格式不合格的记录。
+    # 这些失败也是消融实验的结果，应保留在指标统计中。
     return [(i, s) for i, s in enumerate(samples, 1)
-            if i not in saved or not saved[i].get("prediction") or saved[i].get("error")][:BATCH_SIZE]
+            if i not in saved][:BATCH_SIZE]
 
 
 def evaluate_one_model(config, samples, use_lora, path, use_format_prompt=True):
